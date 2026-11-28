@@ -1,0 +1,13 @@
+/examples/
+/build/
+/build_tools/
+/research/
+/src/python/driftkings_gameface/adapters/
+/tests/*
+!/tests/public/
+/docs/*
+!/docs/API_DESIGN.md
+.idea/
+__pycache__/
+*.py[cod]
+*.wotmod
