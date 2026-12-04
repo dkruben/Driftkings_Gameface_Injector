@@ -70,5 +70,8 @@ All environment access goes through an explicit `host`: `loadStyle(url, ok, err)
 - Missing host capabilities throw `DgiError('missing_capability')`.
 - JS: `DGI.domHost.createDomHost(document, {console})` (host contract of the loader) and `DGI.engineModel.createModelSource(env, {mode: 'subview'|'root', marker})` → `find/read/watch/command/dispose`.
 
+## 2.1 Upstream reference
+OpenWG Gameface (MIT) is a technical reference for injection contracts, not a dependency: https://gitlab.com/openwg/wot.gameface, tag `v1.2.2`, commit `ca0d87251e68aec578d2bf3356c004236a5e406b`. DGI implements its own code and keeps working beside it.
+
 ## 3. Stability
 Experimental. Names and shapes may change before the first client PoC.
