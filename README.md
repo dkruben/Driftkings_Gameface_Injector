@@ -251,9 +251,12 @@ Once implementation and validation are complete, this section will provide insta
 Run the standalone Python and JavaScript regression tests.
 
 ```powershell
-python -B -m unittest discover -s tests/public -v
-node tests/public/runtime.test.js
+python -B tests/run_tests.py
 ```
+
+`tests/run_tests.py` is the single entry point: it runs the unittest suites under the current Python 3 and, when found, Python 2.7 (`DGI_PY2`, default `F:\Python27\python.exe`, the interpreter the client uses), then every `*.test.js` with Node (`DGI_NODE`). A missing optional interpreter is reported as SKIPPED. It needs no game client, `build/` or `research/` data.
+
+Building the experimental packages (`build_tools/build_poc.py`, `build_tools/package_manifest.py`) needs `examples/hello_world`, `src/` and Python 2.7 for compilation; the optional native-id collision check uses `DGI_CT_PACKAGES` and is skipped when absent. Generated packages stay under `build/` (ignored).
 
 The planned testing strategy includes:
 

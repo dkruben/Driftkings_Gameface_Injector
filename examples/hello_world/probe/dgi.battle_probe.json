@@ -1,0 +1,11 @@
+[
+  {
+    "type": "Layout",
+    "id": "R.mods.dgi.hello_world.probe",
+    "path": "coui://gui/gameface/mods/dgi/hello_world/probe_battle.html",
+    "parameters": {
+      "entrance": "battle",
+      "impl": "gameface"
+    }
+  }
+]

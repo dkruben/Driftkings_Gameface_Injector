@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Driftkings Battle UI Test (diagnostic replay panel)</title>
+<link rel="stylesheet" href="coui://gui/gameface/mods/dgi/hello_world/battle_panel.css">
+<script src="coui://gui/gameface/mods/dgi/dgi_runtime.js"></script>
+<script src="coui://gui/gameface/mods/dgi/hello_world/battle_panel.js"></script>
+<script src="coui://gui/gameface/mods/dgi/hello_world/battle_panel_entry.js"></script>
+<script src="coui://gui/gameface/mods/dgi/hello_world/battle_panel_boot.js"></script>
+</head>
+<body>
+<!-- Static, non-interactive markup. DOC stays LOADING if the scripts never run; the scripts only change the text of the
+     DOC, BRIDGE and BUILD values. Nothing here lets the game ignore this window: native hit-testing is NOT claimed. -->
+<div id="dgi-bp-panel" class="dgi-bp-panel">
+<div class="dgi-bp-title">DRIFTKINGS GAMEFACE INJECTOR</div>
+<div class="dgi-bp-subtitle">BATTLE UI TEST</div>
+<div class="dgi-bp-row dgi-bp-row-build"><span class="dgi-bp-label">BUILD</span><span id="dgi-bp-build" class="dgi-bp-value">--</span></div>
+<div class="dgi-bp-row"><span class="dgi-bp-label">DOC</span><span id="dgi-bp-doc" class="dgi-bp-value dgi-bp-state-loading">LOADING</span></div>
+<div class="dgi-bp-row"><span class="dgi-bp-label">BRIDGE</span><span id="dgi-bp-bridge" class="dgi-bp-value dgi-bp-state-waiting">WAITING</span></div>
+</div>
+</body>
+</html>
