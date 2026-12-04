@@ -183,10 +183,10 @@ class BridgeChannel(object):
             return None
         try:
             body = json.dumps(data, sort_keys=True, separators=(',', ':'), allow_nan=False)
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError, OverflowError, RuntimeError) as exc:
             self._reject('payload not JSON serializable: %s' % exc)
             return None
-        if len(body.encode('utf-8')) > self.max_payload_bytes:
+        if len(self._envelope(ptype, body).encode('utf-8')) > self.max_payload_bytes:
             self._reject('payload larger than %d bytes' % self.max_payload_bytes)
             return None
         return body
@@ -199,10 +199,13 @@ class BridgeChannel(object):
         except Exception:
             return False
 
+    def _envelope(self, ptype, body):
+        return '{"v":%d,"seq":%d,"type":%s,"data":%s}' % (
+            PROTOCOL_VERSION, self._seq + 1, json.dumps(ptype), body)
+
     def _send(self, ptype, body):
+        text = self._envelope(ptype, body)
         self._seq += 1
-        text = '{"v":%d,"seq":%d,"type":%s,"data":%s}' % (
-            PROTOCOL_VERSION, self._seq, json.dumps(ptype), body)
         try:
             self._sink.send(text)
         except Exception as exc:
@@ -221,6 +224,10 @@ class BridgeChannel(object):
         for ptype in sorted(self._pending):
             if self._last_sent.get(ptype) == self._pending[ptype]:
                 del self._pending[ptype]
+                continue
+            if len(self._envelope(ptype, self._pending[ptype]).encode('utf-8')) > self.max_payload_bytes:
+                del self._pending[ptype]
+                self._reject('buffered envelope exceeds limit at delivery')
                 continue
             if not self._send(ptype, self._pending[ptype]):
                 break
@@ -252,10 +259,10 @@ class BridgeChannel(object):
             if not _matches(arg, spec.arg_type):
                 self._reject('command %s expects %s' % (name, spec.arg_type))
                 return CommandResult(False, 'bad_argument_type')
-            if spec.validator is not None and not spec.validator(arg):
+        try:
+            if arg is not None and spec.validator is not None and not spec.validator(arg):
                 self._reject('command %s argument rejected by validator' % name)
                 return CommandResult(False, 'argument_rejected')
-        try:
             value = spec.handler() if arg is None else spec.handler(arg)
         except Exception as exc:
             self._diag.error('bridge.command', diagnostics.CATEGORY_BRIDGE, 'handler %s raised %s: %s' % (name, type(exc).__name__, exc), component=self.component)
