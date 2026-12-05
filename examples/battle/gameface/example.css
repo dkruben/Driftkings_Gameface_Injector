@@ -1,0 +1,4 @@
+/* Purely informative and never interactive: the window must not take mouse input away from the game. */
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; pointer-events: none; }
+.dgi-example-battle { position: absolute; right: 16px; bottom: 120px; padding: 6px 10px; color: #fff; background-color: rgba(0, 0, 0, 0.5); font-size: 14px; }
+.dgi-example-battle .title { font-size: 16px; }

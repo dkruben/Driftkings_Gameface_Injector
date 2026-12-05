@@ -1,0 +1,11 @@
+[
+  {
+    "type": "Layout",
+    "id": "R.mods.dgi_example_battle.battle",
+    "path": "coui://gui/gameface/mods/dgi_example_battle/battle.html",
+    "parameters": {
+      "entrance": "battle",
+      "impl": "gameface"
+    }
+  }
+]

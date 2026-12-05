@@ -1,6 +1,7 @@
 /build/
 /build_tools/*
 !/build_tools/build.py
+!/build_tools/build_examples.py
 !/build_tools/package_manifest.py
 /research/
 /tests/*
@@ -12,7 +13,8 @@
 !/tests/python/__init__.py
 !/tests/python/test_hangar_requests.py
 /docs/*
-!/docs/API_DESIGN.md
+!/docs/API.md
+!/docs/INTEGRATION.md
 .idea/
 __pycache__/
 *.py[cod]

@@ -1,0 +1,10 @@
+{
+  "id": "net.driftkings.gameface.example.battle",
+  "version": "0.1.0",
+  "name": "DGI Battle Example",
+  "description": "Educational DGI consumer: a static Battle Gameface window (EXPERIMENTAL Battle backend)",
+  "author": "driftkings",
+  "python": "mod_dgi_example_battle",
+  "gameface_namespace": "dgi_example_battle",
+  "resource_namespace": "mods/dgi_example_battle"
+}

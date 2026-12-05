@@ -1,359 +1,112 @@
 # Driftkings Gameface Injector (DGI)
 
-**An independent Gameface integration and injection framework for World of Tanks.**
+**A small, independent Gameface integration framework for World of Tanks client mods.**
 
-![Status](https://img.shields.io/badge/status-research%20%26%20design-orange)
-![Development](https://img.shields.io/badge/development-experimental-yellow)
-![Python](https://img.shields.io/badge/Python-2.7%20target-blue)
-![Platform](https://img.shields.io/badge/platform-World%20of%20Tanks-red)
-![License](https://img.shields.io/badge/license-TBD-lightgrey)
+> **Status: experimental, `0.1.0` (development).** Not released. The Hangar route is the one a reference consumer has used in a real client. The Battle window is **experimental and has been validated in a live session**. Automated tests use simulated natives and do not prove behavior inside the game. Runtime validation of this consolidated build and of both examples is **completed (Stage 4)**.
 
-> **Project Status: Experimental source release**
->
-> This repository contains the Python core, the native adapters and the ES5 Gameface runtime and host adapters. The **Hangar** transport (`adapters/hangar_plugin`) is the route that a reference consumer has used in a real client; the **Battle** window (`adapters/battle_window`) is **experimental** and has not been validated in a live battle. The public tests run independently of the game and use simulated natives; they do not prove behavior inside the client.
+## What DGI is
 
----
+DGI is responsible for **native integration, resource ownership, lifecycle and Python-to-JavaScript communication**. A consumer mod supplies its own Gameface page and Python logic; DGI gives it a registry with owners, a native view (Hangar plugin or Battle window), a message bridge with request/response, and ordered disposal. DGI does not decide whether a consumer mod supports a given game client: **each consumer mod is responsible for its own compatibility and behavior.**
 
-## 1. Overview
+## Scope
 
-**Driftkings Gameface Injector (DGI)** is an independent framework project intended to provide Gameface integration, JavaScript and CSS injection, resource management, and Python-to-JavaScript communication within the World of Tanks client.
+- Wargaming-operated World of Tanks PC clients that expose the native APIs DGI needs. DGI detects those **native capabilities** and reports `UNSUPPORTED` or `REFUSED` when they are missing. There are no regional profiles, no game-version allow-lists and no compatibility matrices. General compatibility with all clients is **not** claimed.
+- **RU / Lesta / Mir Tankov is explicitly excluded** from the project's support and distribution scope. No enforcement mechanism exists; the exclusion is a scope statement.
+- DGI contains no monitoring, no gameplay telemetry, no network access and no runtime update service. It does not touch gameplay, inputs or server communication.
 
-The project aims to develop a maintainable alternative to existing third-party Gameface injection frameworks, including OpenWG Gameface.
-
-DGI is designed to operate independently, without requiring OpenWG Gameface as a runtime dependency once the necessary native integration mechanisms have been implemented and validated.
-
-The framework will initially support the Driftkings SettingsLab project, with the longer-term objective of providing reusable integration capabilities for other World of Tanks modifications.
-
-### Core Principles
-
-- **Independent implementation:** original code and independently maintained architecture.
-- **Native integration:** preference for supported game resources and existing WULF/Gameface interfaces.
-- **Modular design:** isolated components with explicit responsibilities.
-- **Compatibility:** version-aware support for Wargaming clients.
-- **Lifecycle safety:** predictable initialization, cleanup, and resource ownership.
-- **Performance:** minimal unnecessary processing and careful resource management.
-- **Fair Play:** development within applicable Wargaming modification policies.
-
----
-
-## 2. Project Goals
-
-DGI aims to provide the following capabilities:
-
-### Gameface Resource Integration
-
-Register and resolve custom Gameface resources using the native resource registration mechanisms available in the World of Tanks client.
-
-### JavaScript and CSS Loading
-
-Provide controlled loading of custom scripts and stylesheets within appropriate Gameface contexts.
-
-### Python ↔ JavaScript Communication
-
-Develop a communication layer using available WULF ViewModel properties, commands, and validated Gameface integration mechanisms.
-
-### UI Lifecycle Management
-
-Manage the initialization, attachment, visibility, update, and disposal of custom UI components.
-
-### Context-Aware Integration
-
-Support appropriate interface contexts, subject to validation:
-
-- Hangar and lobby
-- Battle HUD
-- Settings and independent windows
-- Vehicle-related interfaces
-- Battle results
-- Additional supported Gameface documents
-
-### Diagnostics
-
-Provide structured logging and diagnostic tools to identify resource failures, missing dependencies, lifecycle errors, and compatibility issues.
-
----
-
-## 3. Architecture
-
-DGI is intended to operate between client-side Python integration code and the native Gameface/WULF environment.
+## Architecture
 
 ```text
-+---------------------------------------+
-|         World of Tanks Client         |
-|                                       |
-|           Gameface / WULF             |
-+-------------------+-------------------+
-                    |
-+-------------------v-------------------+
-|      Driftkings Gameface Injector     |
-|                                       |
-|  +---------------------------------+  |
-|  | Resource Registry               |  |
-|  +---------------------------------+  |
-|  | Injection Manager               |  |
-|  +---------------------------------+  |
-|  | Python / JavaScript Bridge      |  |
-|  +---------------------------------+  |
-|  | UI Lifecycle Manager            |  |
-|  +---------------------------------+  |
-|  | Context Adapters                |  |
-|  +---------------------------------+  |
-|  | Diagnostics & Compatibility     |  |
-|  +---------------------------------+  |
-+-------------------+-------------------+
-                    |
-+-------------------v-------------------+
-|        Consumer Modifications         |
-|                                       |
-|        Driftkings SettingsLab         |
-|          Other Future Mods            |
-+---------------------------------------+
+consumer mod (Python 2.7 + Gameface page)
+   Framework facade ── Registry (owners) ── InjectionManager ── LifecycleManager
+                             │                    │
+                      CompatibilityLayer     Backends (native adapters)
+                      (capability probe)      ├─ HangarPluginBackend   user-missions plugin in the Hangar
+                                              └─ BattleWindowBackend   owned Gameface window in a battle (experimental)
+   BridgeChannel + WulfModelSink  ⇄  DGI JavaScript runtime (dgi_runtime.js: loader, lifecycle, runtime, domHost, engineModel)
 ```
 
-The architecture separates resource registration, injection mechanisms, communication, and component lifecycle management.
+`src/python/driftkings_gameface/` holds the Python framework, `src/gameface/` the ES5 runtime. Details: [docs/API.md](docs/API.md).
 
-Each integration mechanism must be evaluated against the actual World of Tanks client implementation.
+## Requirements
 
-Creating a standalone Gameface view does not necessarily provide access to another native document's DOM. Such capabilities must be established through validated integration contracts rather than assumptions.
+- Runtime: a World of Tanks client that provides the native APIs listed in [docs/API.md](docs/API.md#native-capabilities). Nothing else; DGI has no dependency on other mods. Coexistence with OpenWG Gameface was observed during earlier consumer validation, but **independence from OpenWG at runtime has not been validated** and is not claimed.
+- Development: Python 3 (build and tests), **Python 2.7.18** (compiles the client bytecode; the client uses 2.7), Node.js (JavaScript tests). Nothing is downloaded or installed by the tools.
 
----
+## Installation
 
-## 4. Repository Structure
+DGI is not published. For a local test, build it (below) and copy `build/framework/net.driftkings.gameface.wotmod` into the game's `mods/<game version>/` folder. Mods that use DGI require it; the examples in this repository are separate packages.
 
-- `src/python/driftkings_gameface/` contains the Python core and, in `adapters/`, the native integration.
-- `src/gameface/` contains the JavaScript runtime, loader, lifecycle and host adapters.
-- `tests/` contains the regression tests; `tests/run_tests.py` is the single entry point.
-- `build_tools/build.py` builds the framework package; `build_tools/package_manifest.py` verifies it.
-- [API reference](docs/API_DESIGN.md)
+### Safe migration from `net.driftkings.gameface_poc.wotmod` (poc.16)
 
-## 5. Core API
+`net.driftkings.gameface_poc.wotmod` and `net.driftkings.gameface.wotmod` provide the same Python package (`driftkings_gameface`) and the same runtime path, so **they must never be installed together**.
 
-Use the `Framework` facade to register components and manage their lifecycles. Activation checks the native capabilities the transport needs and returns an explicit status when the transport is unavailable. Consumers receive their bridge channel through the `configure(channel, sink)` callback of the backend. See the [API reference](docs/API_DESIGN.md) for signatures and behavior.
+1. Close the game.
+2. Locate the old package (`net.driftkings.gameface_poc.wotmod`) in the active mod folders (`mods/<version>/` and `res_mods/`).
+3. Keep a rollback copy of it outside the game folder.
+4. Remove the old package from the active mod-loading folders.
+5. Install `net.driftkings.gameface.wotmod`.
+6. Verify that exactly one DGI package remains (`net.driftkings.gameface.wotmod`).
+7. Start the game manually.
+8. To go back: close the game, **remove the new package first**, then restore the old one.
 
----
+There is no automatic migration or installer. Consumer mods written for poc.16 should still work with the Python names they used, but see the breaking changes in the [changelog](CHANGELOG.md).
 
-## 6. Compatibility Targets
+## Quick start
 
-The scope is limited to Wargaming-operated World of Tanks clients. RU / Lesta (Mir Tankov) is not supported.
+```python
+from driftkings_gameface import Framework
+from driftkings_gameface.adapters import natives
+from driftkings_gameface.adapters.hangar_plugin import HangarPluginBackend
 
-DGI does not keep a list of supported regions or game versions and does not decide whether a consumer mod supports a client. It detects the native capabilities its own integration needs and fails with an explicit status when they are missing. Realm and client version are available only as optional diagnostic metadata. Each consumer mod declares and validates its own supported clients.
+client = natives.detect_client_info()
+backend = HangarPluginBackend('MyComponent', 'coui://gui/gameface/mods/my_mod/plugin.js', configure, interactive=True)
+framework = Framework(client, backends={'hangar_plugin': backend})
+framework.register_view('MyComponent', 'my.mod.id', 'hangar', 'mods/my_mod/hangar', transport='hangar_plugin')
+result = framework.activate('MyComponent', 'hangar')      # result.status: ACTIVE | UNSUPPORTED | REFUSED | ...
+```
 
-### Runtime Requirements
+Complete, working references: [examples/hangar](examples/hangar/README.md) and [examples/battle](examples/battle/README.md). Integration guide: [docs/INTEGRATION.md](docs/INTEGRATION.md).
 
-The initial technical targets include:
-
-- Python 2.7 compatibility for client-side modules where required.
-- JavaScript compatibility with the embedded Gameface environment.
-- WULF ViewModel integration.
-- Native Gameface resource registration.
-- Native capability detection (no region or game-version gates).
-- Independent `.wotmod` distribution.
-
-Gameface does not necessarily implement every modern browser API. Frontend code must be tested against the actual embedded runtime.
-
-Consumer mods are responsible for declaring and validating the game versions they support.
-
----
-
-## 7. Development Roadmap
-
-### Phase 0 — Research and Architecture
-
-- [x] Define project objectives.
-- [x] Establish initial architecture.
-- [x] Identify relevant native integration mechanisms.
-- [x] Define initial compatibility targets.
-- [x] Audit OpenWG Gameface integration contracts.
-- [x] Map native World of Tanks resource and injection capabilities.
-- [x] Document verified integration points.
-- [ ] Define the minimum viable injector specification.
-
-### Phase 1 — Core Framework
-
-- [x] Implement the resource registry.
-- [x] Implement the injection manager (orchestration only; no native backend).
-- [x] Implement the Python/JavaScript bridge (engine-independent; no native sink).
-- [x] Implement lifecycle management.
-- [x] Implement diagnostics and error reporting.
-- [x] Create unit tests (Python 3 + 2.7, Node; doubles only).
-- [x] Phase 1B: read-only inspection of the installed CT Gameface packages.
-
-### Phase 2 — Common Test Proof of Concept
-
-- [ ] Build a minimal independent Gameface component.
-- [ ] Load JavaScript and CSS through a validated native integration mechanism.
-- [ ] Test ViewModel communication.
-- [ ] Verify initialization and disposal.
-- [ ] Validate repeated UI creation and destruction.
-- [ ] Inspect game logs and runtime behavior.
-
-### Phase 3 — Framework Integration
-
-- [ ] Integrate DGI experimentally with Driftkings SettingsLab.
-- [ ] Migrate one selected component.
-- [ ] Compare behavior with the existing integration.
-- [ ] Identify and resolve dependency conflicts.
-- [ ] Expand supported Gameface contexts.
-
-### Phase 4 — Testing and Compatibility
-
-- [ ] Validate supported Wargaming clients.
-- [ ] Test multiple game versions.
-- [ ] Perform lifecycle and performance regression tests.
-- [ ] Review compliance with Wargaming modding policies.
-- [ ] Document known limitations.
-
-### Phase 5 — Independent Distribution
-
-- [ ] Prepare the standalone `.wotmod` package.
-- [ ] Create installation and integration documentation.
-- [ ] Establish versioning and release procedures.
-- [ ] Publish an initial experimental release.
-
----
-
-## 8. Relationship with OpenWG Gameface
-
-OpenWG Gameface is an existing third-party integration solution used by Driftkings SettingsLab.
-
-DGI is being developed as an independent alternative.
-
-The project may study publicly available APIs, documentation, and observable integration behavior for interoperability and compatibility research.
-
-However:
-
-- DGI will have its own architecture and implementation.
-- OpenWG source code will not be copied into DGI without an explicit license-compatible decision.
-- Existing functionality will not be assumed to have an equivalent native implementation without verification.
-- The current OpenWG dependency will remain in Driftkings SettingsLab until the relevant DGI capabilities have been validated.
-
-The objective is technical independence, maintainability, and long-term control over the integration framework.
-
----
-
-## 9. Installation
-
-**Installation is not currently available.**
-
-No standalone DGI release has been published.
-
-Once implementation and validation are complete, this section will provide installation instructions, dependency requirements, and supported World of Tanks versions.
-
----
-
-## 10. Testing
-
-Run the standalone Python and JavaScript regression tests.
+## Build and test
 
 ```powershell
-python -B tests/run_tests.py
+py -3 -B tests/run_tests.py              # strict: Python 3, Python 2.7, Node, framework + example build verification
+py -3 -B tests/run_tests.py --local      # development only: missing environments are reported as SKIPPED
+py -3 -B build_tools/build.py            # framework -> build/framework/net.driftkings.gameface.wotmod + manifest.json
+py -3 -B build_tools/package_manifest.py # verify the framework build and its manifest
+py -3 -B build_tools/build_examples.py   # examples -> build/examples/*.wotmod + examples_manifest.json
 ```
 
-`tests/run_tests.py` is the single entry point and is **strict by default**: it runs the unittest suites under the current Python 3 and under Python 2.7 (`--py2` / `DGI_PY2`, default `F:\Python27\python.exe`, the interpreter the client uses), every `*.test.js` with Node (`--node` / `DGI_NODE`), and a framework build verification (build, manifest check, deterministic rebuild comparison). A missing or wrong interpreter, a skipped test or a missing build step is a failure. `python -B tests/run_tests.py --local` permits clearly reported skips for development only. It needs no game client, `build/` or `research/` data.
+Locate interpreters with `--py2` / `DGI_PY2` (default `F:\Python27\python.exe`) and `--node` / `DGI_NODE`. `build/` is ignored by Git; no package is stored in the repository. The framework build never reads `examples/`.
 
-Build the framework package with `python build_tools/build.py` (Python 3 tool; compiles with Python 2.7). It produces only `net.driftkings.gameface.wotmod` and `manifest.json` in `build/framework/` (ignored) and needs no example, game client or native source tree. Verify a build with `python build_tools/package_manifest.py [--rebuild]`.
+## Documentation
 
-The planned testing strategy includes:
+- [docs/API.md](docs/API.md): public API, bridge protocol, capabilities, ownership, lifecycle, errors.
+- [docs/INTEGRATION.md](docs/INTEGRATION.md): how to build a consumer mod, multiple consumers, troubleshooting.
+- [examples/hangar](examples/hangar/README.md), [examples/battle](examples/battle/README.md): two separate educational consumers.
+- [CHANGELOG.md](CHANGELOG.md).
 
-**Unit Testing**
+## Known limitations
 
-Validate resource registration, state management, lifecycle behavior, and error handling without requiring a running game client.
+- Not validated in a real client in this consolidated form: Hangar route, both examples, OpenWG-free operation, two DGI-using mods together.
+- Battle window: experimental. Display, input transparency and exit behavior are unverified.
+- The client offers no unregister call for Hangar plugin classes; DGI disables the plugin but the class stays registered for the process lifetime.
+- DGI cannot inject into another native Gameface document's DOM; a consumer gets its own view.
+- Gameface does not implement every browser API; scripts must be ES5 and tested in the embedded runtime.
 
-**Integration Testing**
+## Fair play
 
-Verify the Python/JavaScript communication layer and the loading of Gameface assets.
+DGI is meant for legitimate interface modification. It provides no anti-cheat bypass, no gameplay automation, no hidden-information access and no server communication changes. Consumer mods remain responsible for respecting the applicable Wargaming rules.
 
-**Client Validation**
+## License
 
-Test actual behavior inside World of Tanks, initially using the Common Test client.
+DGI is released under the [MIT License](LICENSE), Copyright (c) 2026 _DKRuben__EU. The owner has confirmed the rights needed to license the DGI source, including the reconstructed adapters, under MIT. The license covers DGI-owned code only; it does not override third-party rights or the World of Tanks terms of use.
 
-**Regression Testing**
+OpenWG Gameface (MIT, Copyright 2024-2026 Andrii Andruschyshyn, <https://gitlab.com/openwg/wot.gameface>, tag `v1.2.2`, commit `ca0d87251e68aec578d2bf3356c004236a5e406b`) is used only as a technical reference for interfaces. No OpenWG code is part of DGI and OpenWG is not a runtime dependency, so no OpenWG notice needs to be reproduced; if OpenWG code is ever incorporated, its copyright and permission notice must be preserved.
 
-Confirm that DGI does not interfere with native interfaces, unrelated modifications, or existing gameplay functionality.
+Python files reconstructed from compiled bytecode keep their provenance headers.
 
-Passing automated tests alone will not establish compatibility with the actual client.
+## Disclaimer
 
----
-
-## 11. Fair Play and Safety
-
-DGI is intended for legitimate interface modification and customization.
-
-The framework must respect the applicable Wargaming Fair Play Policy and modification rules.
-
-The project does not aim to implement:
-
-- Anti-cheat bypass mechanisms.
-- Unauthorized manipulation of protected game processes.
-- Gameplay automation or unfair competitive advantages.
-- Hidden-information extraction beyond permitted game interfaces.
-- Unauthorized modification of gameplay or server communication.
-
-Any proposed feature with uncertain policy compatibility must be reviewed before implementation or distribution.
-
----
-
-## 12. Independence and Maintenance
-
-DGI will be developed as a separate project from Driftkings SettingsLab.
-
-This separation is intended to provide:
-
-- Independent versioning.
-- Independent testing.
-- Clear API boundaries.
-- Reusable integration components.
-- Controlled dependency management.
-- Dedicated release and compatibility documentation.
-
-The long-term goal is to provide a self-contained integration framework without requiring external Gameface injection libraries.
-
----
-
-## 13. Contributing
-
-The project is currently in its research and design stage.
-
-Contributions relating to native Gameface integration, WULF interfaces, compatibility analysis, testing, and documentation may be considered as the project evolves.
-
-Development should prioritize reproducible evidence, clear ownership of resources, and compatibility with the supported game environment.
-
----
-
-## 14. License
-
-**License: To be determined.**
-
-A reuse license has yet to be selected.
-
-Third-party dependencies, reference implementations, and external assets retain their respective copyrights and licensing requirements.
-
----
-
-## 15. Disclaimer
-
-Driftkings Gameface Injector is an independent community development project.
-
-It is not affiliated with, endorsed by, or officially supported by Wargaming.
-
-World of Tanks and related trademarks belong to their respective owners.
-
-Use of the framework is subject to applicable game terms, modification policies, and technical compatibility requirements.
-
----
-
-## 16. Project Information
-
-- **Project:** Driftkings Gameface Injector
-- **Abbreviation:** DGI
-- **Developer:** dkruben
-- **Repository:** https://github.com/dkruben/Driftkings_Gameface_Injector
-- **Initial Status:** Research & Architecture Design
-- **Primary Target:** World of Tanks PC — Wargaming clients
-- **Initial Validation Environment:** Common Test
-
----
-
-**Driftkings Gameface Injector**
-
-*Independent architecture. Native integration. Full development control.*
+DGI is an independent community project, not affiliated with, endorsed by or supported by Wargaming. World of Tanks and related trademarks belong to their respective owners.

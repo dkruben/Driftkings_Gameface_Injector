@@ -1,0 +1,11 @@
+[
+  {
+    "type": "Layout",
+    "id": "R.mods.dgi_example_hangar.hangar",
+    "path": "/mods/dgi_example_hangar/hangar",
+    "parameters": {
+      "entrance": "hangar",
+      "impl": "virtual"
+    }
+  }
+]

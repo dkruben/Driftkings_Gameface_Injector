@@ -4,8 +4,9 @@
     python tests/run_tests.py            # STRICT (default, for CI and release validation)
     python tests/run_tests.py --local    # development: a missing optional environment is SKIPPED, clearly reported
 
-Steps: Python 3 unit tests, Python 2.7 unit tests, every ``*.test.js`` under ``tests/`` with Node, and the framework
-build verification (build with Python 2.7, verify the manifest, deterministic rebuild comparison).
+Steps: Python 3 unit tests, Python 2.7 unit tests, every ``*.test.js`` under ``tests/`` with Node, and the build
+verification (framework build with Python 2.7, manifest verification, deterministic rebuild comparison, independence
+from examples/, and the two example packages built twice and compared).
 
 STRICT mode fails when: Python 2.7 is missing or is not 2.7.x, Node is missing or finds no test, any test is skipped,
 or the build verification cannot run. Nothing is installed or downloaded. Locate the interpreters with ``--py2`` /
@@ -72,16 +73,42 @@ def node_tests():
 
 
 def build_step(py2):
+    """Framework build + manifest verification + deterministic rebuild + independence from ``examples/``;
+    then the example packages (built twice, compared)."""
     sys.path.insert(0, os.path.join(ROOT, 'build_tools'))
     import package_manifest
+    import build
+    import build_examples
     scratch = tempfile.mkdtemp(prefix='dgi_build_check_')
     try:
-        import build
-        build.build(scratch, py2)
-        result = package_manifest.verify_build_dir(scratch, rebuild=True, py2=py2)
+        framework_dir = os.path.join(scratch, 'framework')
+        build.build(framework_dir, py2)
+        result = package_manifest.verify_build_dir(framework_dir, rebuild=True, py2=py2)
+        # Independence: a tree holding ONLY src/ and build_tools/ (no examples, tests or docs) builds the same package.
+        bare = os.path.join(scratch, 'bare')
+        for folder in ('src', 'build_tools'):
+            shutil.copytree(os.path.join(ROOT, folder), os.path.join(bare, folder),
+                            ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+        bare_out = os.path.join(scratch, 'bare_out')
+        code = subprocess.call([sys.executable, '-B', os.path.join(bare, 'build_tools', 'build.py'), '--py2', py2, '--out', bare_out],
+                               stdout=subprocess.PIPE)
+        bare_result = package_manifest.verify_build_dir(bare_out, rebuild=False, py2=py2) if code == 0 else None
+        if bare_result is None or bare_result['sha256'] != result['sha256']:
+            raise RuntimeError('the framework build depends on content outside src/ and build_tools/')
+        first, second = os.path.join(scratch, 'ex1'), os.path.join(scratch, 'ex2')
+        one = build_examples.build(first, py2)
+        two = build_examples.build(second, py2)
+        if one != two:
+            raise RuntimeError('example packages are not reproducible')
+        names = sorted(one['packages'])
+        if len(names) != 2 or any(name == build.PACKAGE_FILE for name in names):
+            raise RuntimeError('unexpected example packages: %s' % names)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
     print('build verified (deterministic rebuild identical): %(id)s %(version)s sha256=%(sha256)s size=%(size)d entries=%(entries)d' % result)
+    print('framework build is independent of examples/; example packages reproducible:')
+    for name in names:
+        print('  %s sha256=%s size=%d' % (name, one['packages'][name]['sha256'], one['packages'][name]['size']))
 
 
 def main(argv):
@@ -121,7 +148,7 @@ def main(argv):
             results[name] = 'OK' if run_child('%s (%s)' % (name, node_version), [args.node, path]) == 0 else 'FAILED'
 
     if py2_ok:
-        print('== framework build verification')
+        print('== framework and example build verification')
         sys.stdout.flush()
         try:
             build_step(args.py2)

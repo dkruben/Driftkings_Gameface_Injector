@@ -1,0 +1,10 @@
+{
+  "id": "net.driftkings.gameface.example.hangar",
+  "version": "0.1.0",
+  "name": "DGI Hangar Example",
+  "description": "Educational DGI consumer: a Hangar Gameface component with one Python request",
+  "author": "driftkings",
+  "python": "mod_dgi_example_hangar",
+  "gameface_namespace": "dgi_example_hangar",
+  "resource_namespace": "mods/dgi_example_hangar"
+}
