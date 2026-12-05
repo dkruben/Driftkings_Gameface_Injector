@@ -16,8 +16,8 @@ try:  # Python 2
 except NameError:  # pragma: no cover - Python 3
     string_types = (str,)
 
-CONTEXTS = ('lobby', 'hangar', 'battle', 'results', 'window')
-TRANSPORTS = ('own_window', 'hangar_plugin', 'results_plugin')
+CONTEXTS = ('lobby', 'hangar', 'battle', 'window')
+TRANSPORTS = ('own_window', 'hangar_plugin')
 SCHEMA_VERSION = 1
 
 _NAME_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,63}$')

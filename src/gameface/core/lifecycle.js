@@ -10,18 +10,18 @@
 (function (root, factory) {
     'use strict';
     if (typeof module === 'object' && module && module.exports) {
-        module.exports = factory();
+        module.exports = factory(require('./keymap.js'));
     } else {
         root.DGI = root.DGI || {};
-        root.DGI.lifecycle = factory();
+        root.DGI.lifecycle = factory(root.DGI.keymap);
     }
-}(typeof self !== 'undefined' ? self : this, function () {
+}(typeof self !== 'undefined' ? self : this, function (keymapLib) {
     'use strict';
 
     function createOwnerRegistry(host) {
-        var owners = {};   // name -> record
+        var owners = keymapLib.createKeyMap();   // name -> record
 
-        function record(name) { return owners[name]; }
+        function record(name) { return owners.get(name); }
 
         function runDisposers(rec) {
             var errors = [], list = rec.disposers;
@@ -56,7 +56,8 @@
             if (rec && rec.state === 'failed') {
                 return { ok: false, reason: 'cleanup_failed' };   // dispose() must succeed first
             }
-            rec = owners[name] = { state: 'active', owner: owner || null, disposers: [], errors: [] };
+            rec = { state: 'active', owner: owner || null, disposers: [], errors: [] };
+            owners.set(name, rec);
             return { ok: true };
         }
 
@@ -67,14 +68,14 @@
          */
         function retire(name) {
             var rec = record(name);
-            if (!rec) { owners[name] = { state: 'retired', owner: null, disposers: [], errors: [] }; return; }
+            if (!rec) { owners.set(name, { state: 'retired', owner: null, disposers: [], errors: [] }); return; }
             if (rec.state === 'disposed') { rec.state = 'retired'; }
         }
 
         /** release(name): forget a retired/disposed record so the name can be claimed again. */
         function release(name) {
             var rec = record(name);
-            if (rec && (rec.state === 'retired' || rec.state === 'disposed')) { delete owners[name]; return true; }
+            if (rec && (rec.state === 'retired' || rec.state === 'disposed')) { owners.remove(name); return true; }
             return false;
         }
 
@@ -129,16 +130,16 @@
         }
 
         function disposeAll() {
-            var out = {}, k;
-            for (k in owners) { if (owners.hasOwnProperty(k)) { out[k] = dispose(k); } }
+            var out = {}, names = owners.keys(), i;
+            for (i = 0; i < names.length; i++) { keymapLib.setOwn(out, names[i], dispose(names[i])); }
             return out;
         }
 
         return {
             claim: claim, retire: retire, release: release, addDisposer: addDisposer, listen: listen,
             guard: guard, dispose: dispose, disposeAll: disposeAll,
-            state: function (name) { return owners[name] ? owners[name].state : undefined; },
-            errors: function (name) { return owners[name] ? owners[name].errors.slice() : []; }
+            state: function (name) { var r = owners.get(name); return r ? r.state : undefined; },
+            errors: function (name) { var r = owners.get(name); return r ? r.errors.slice() : []; }
         };
     }
 

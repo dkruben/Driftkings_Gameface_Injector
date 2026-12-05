@@ -10,7 +10,7 @@
 
 > **Project Status: Experimental source release**
 >
-> This repository contains the engine-independent Python core and the ES5 Gameface runtime and host adapters. Running inside World of Tanks requires a compatible native backend and client validation. The public tests run independently of the game.
+> This repository contains the Python core, the native adapters and the ES5 Gameface runtime and host adapters. The **Hangar** transport (`adapters/hangar_plugin`) is the route that a reference consumer has used in a real client; the **Battle** window (`adapters/battle_window`) is **experimental** and has not been validated in a live battle. The public tests run independently of the game and use simulated natives; they do not prove behavior inside the client.
 
 ---
 
@@ -120,28 +120,23 @@ Creating a standalone Gameface view does not necessarily provide access to anoth
 
 ## 4. Repository Structure
 
-- `src/python/driftkings_gameface/` contains the Python core.
+- `src/python/driftkings_gameface/` contains the Python core and, in `adapters/`, the native integration.
 - `src/gameface/` contains the JavaScript runtime, loader, lifecycle and host adapters.
-- `tests/public/` contains the standalone regression tests.
+- `tests/` contains the regression tests; `tests/run_tests.py` is the single entry point.
+- `build_tools/build.py` builds the framework package; `build_tools/package_manifest.py` verifies it.
 - [API reference](docs/API_DESIGN.md)
 
 ## 5. Core API
 
-Use the `Framework` facade to register components, manage their lifecycles and create bridge channels. Activation checks compatibility and returns an explicit status when the requested transport is unavailable. See the [API reference](docs/API_DESIGN.md) for signatures and behavior.
+Use the `Framework` facade to register components and manage their lifecycles. Activation checks the native capabilities the transport needs and returns an explicit status when the transport is unavailable. Consumers receive their bridge channel through the `configure(channel, sink)` callback of the backend. See the [API reference](docs/API_DESIGN.md) for signatures and behavior.
 
 ---
 
 ## 6. Compatibility Targets
 
-The initial development scope is limited to Wargaming-operated World of Tanks clients.
+The scope is limited to Wargaming-operated World of Tanks clients. RU / Lesta (Mir Tankov) is not supported.
 
-| Environment | Target | Status |
-|---|---|---|
-| EU | World of Tanks PC | Planned |
-| NA | World of Tanks PC | Planned |
-| ASIA | World of Tanks PC | Planned |
-| CT | Common Test | Initial validation target |
-| RU / Lesta | Mir Tankov | Not supported |
+DGI does not keep a list of supported regions or game versions and does not decide whether a consumer mod supports a client. It detects the native capabilities its own integration needs and fails with an explicit status when they are missing. Realm and client version are available only as optional diagnostic metadata. Each consumer mod declares and validates its own supported clients.
 
 ### Runtime Requirements
 
@@ -151,12 +146,12 @@ The initial technical targets include:
 - JavaScript compatibility with the embedded Gameface environment.
 - WULF ViewModel integration.
 - Native Gameface resource registration.
-- Version-aware compatibility checks.
+- Native capability detection (no region or game-version gates).
 - Independent `.wotmod` distribution.
 
 Gameface does not necessarily implement every modern browser API. Frontend code must be tested against the actual embedded runtime.
 
-Support for any specific game version will be declared only after successful compatibility validation.
+Consumer mods are responsible for declaring and validating the game versions they support.
 
 ---
 
@@ -254,9 +249,9 @@ Run the standalone Python and JavaScript regression tests.
 python -B tests/run_tests.py
 ```
 
-`tests/run_tests.py` is the single entry point: it runs the unittest suites under the current Python 3 and, when found, Python 2.7 (`DGI_PY2`, default `F:\Python27\python.exe`, the interpreter the client uses), then every `*.test.js` with Node (`DGI_NODE`). A missing optional interpreter is reported as SKIPPED. It needs no game client, `build/` or `research/` data.
+`tests/run_tests.py` is the single entry point and is **strict by default**: it runs the unittest suites under the current Python 3 and under Python 2.7 (`--py2` / `DGI_PY2`, default `F:\Python27\python.exe`, the interpreter the client uses), every `*.test.js` with Node (`--node` / `DGI_NODE`), and a framework build verification (build, manifest check, deterministic rebuild comparison). A missing or wrong interpreter, a skipped test or a missing build step is a failure. `python -B tests/run_tests.py --local` permits clearly reported skips for development only. It needs no game client, `build/` or `research/` data.
 
-Building the experimental packages (`build_tools/build_poc.py`, `build_tools/package_manifest.py`) needs `examples/hello_world`, `src/` and Python 2.7 for compilation; the optional native-id collision check uses `DGI_CT_PACKAGES` and is skipped when absent. Generated packages stay under `build/` (ignored).
+Build the framework package with `python build_tools/build.py` (Python 3 tool; compiles with Python 2.7). It produces only `net.driftkings.gameface.wotmod` and `manifest.json` in `build/framework/` (ignored) and needs no example, game client or native source tree. Verify a build with `python build_tools/package_manifest.py [--rebuild]`.
 
 The planned testing strategy includes:
 

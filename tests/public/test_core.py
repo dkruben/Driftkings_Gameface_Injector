@@ -20,7 +20,6 @@ class NaHangarCompatibilityTests(unittest.TestCase):
         client = ClientInfo('NA', self.VERSION, self.APIs)
         capability = compatibility.CAP_HANGAR_PLUGIN
         self.assertTrue(compatibility.CompatibilityLayer().evaluate(capability, client).enabled)
-        self.assertTrue(compatibility.CompatibilityLayer(allow_unvalidated=True).evaluate(capability, client).enabled)
 
     def test_na_hangar_requires_reported_apis_not_version(self):
         layer = compatibility.CompatibilityLayer()
@@ -46,8 +45,7 @@ class ActivationTests(unittest.TestCase):
             compatibility.API_WULF_WINDOW,
             compatibility.API_RESOURCE_TREE,
         ))
-        framework = Framework(client, allow_unvalidated=True,
-                              backends={'own_window': FailingPreflight()})
+        framework = Framework(client, backends={'own_window': FailingPreflight()})
         framework.register_view('Runtime', 'net.driftkings', 'hangar', 'mods/dgi/runtime')
 
         result = framework.activate('Runtime', 'hangar')

@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-Driftkings Gameface Injector (DGI) - engine-independent core.
-Importing this package performs no native World of Tanks call and creates no
-views. DGI is NOT yet a functional injector: no native backend exists, every
-transport reports ``UNSUPPORTED`` until an adapter is written and validated in
-a client. See docs/API_DESIGN.md.
+Driftkings Gameface Injector (DGI) - framework core.
+Importing this package performs no native World of Tanks call and creates no views. Native integration lives in
+``driftkings_gameface.adapters`` and imports client modules lazily. The Hangar transport
+(``adapters.hangar_plugin``) is the validated route; the Battle window (``adapters.battle_window``) is EXPERIMENTAL.
+A transport without a backend reports ``UNSUPPORTED``. See docs/API_DESIGN.md.
 """
 from __future__ import absolute_import
 
@@ -16,7 +16,7 @@ from .injector import Backend, BackendResult, InjectionManager, InjectionResult
 from .lifecycle import ComponentLifecycle, LifecycleManager
 from .registry import ComponentSpec, Registry
 
-__version__ = '0.1.0.dev0'
+__version__ = '0.1.0'
 
 __all__ = [
     '__version__', 'Framework',
@@ -31,11 +31,11 @@ __all__ = [
 class Framework(object):
     """Facade wiring the core modules together. No global state, no native calls."""
 
-    def __init__(self, client, allow_unvalidated=False, backends=None, collector=None):
+    def __init__(self, client, backends=None, collector=None):
         self.diagnostics = collector if collector is not None else DiagnosticsCollector()
         self.registry = Registry(self.diagnostics)
         self.lifecycles = LifecycleManager(self.diagnostics)
-        self.compat = CompatibilityLayer(allow_unvalidated=allow_unvalidated, collector=self.diagnostics)
+        self.compat = CompatibilityLayer(collector=self.diagnostics)
         self.injector = InjectionManager(self.registry, self.lifecycles, self.compat, client, backends, self.diagnostics)
         self._bridges = {}
 
@@ -47,7 +47,13 @@ class Framework(object):
         return self.injector.activate(name, context)
 
     def bridge_for(self, name):
-        """Create (or return) the bridge channel of a registered component."""
+        """
+        Create (or return) the framework-level bridge channel of a registered component.
+
+        This channel is for custom :class:`injector.Backend` implementations that attach their own sink to it.
+        The built-in Hangar and Battle adapters do NOT use it: they create one channel per native view instance
+        and hand it to the consumer's ``configure(channel, sink)`` callback. Closed by ``remove_view``/``shutdown``.
+        """
         self.registry.get(name)
         channel = self._bridges.get(name)
         if channel is None:
@@ -61,11 +67,11 @@ class Framework(object):
             # Let the registry raise and record the ownership failure.
             self.registry.unregister(name, owner)
         result = self.injector.deactivate(name)
+        if result.status == injector.FAILED:
+            return result  # cleanup failed: stay registered and keep the bridge so the removal can be retried
         channel = self._bridges.pop(name, None)
         if channel is not None:
             channel.close()
-        if result.status == injector.FAILED:
-            return result  # keep registered so cleanup can be retried
         self.registry.unregister(name, owner)
         return result
 

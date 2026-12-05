@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-Injection Manager: orchestration only, no native backend.
-CRITICAL: no verified native injection mechanism is implemented. Every
-transport defaults to :class:`UnsupportedBackend`, which returns
-``UNSUPPORTED``. An ``ACTIVE`` result means "a backend reported success", never
-"DGI verified that code runs inside a Gameface document". There is no fallback
-to OpenWG (or to any other backend) when a transport is unavailable.
+Injection Manager: orchestration of component activation through transport backends.
+The manager itself holds no native code; the native backends live in ``adapters`` (``hangar_plugin`` is the
+validated route, ``battle_window`` is experimental). A transport without a backend defaults to
+:class:`UnsupportedBackend`, which returns ``UNSUPPORTED``. An ``ACTIVE`` result means "a backend reported
+success", never "DGI verified that code runs inside a Gameface document". There is no fallback to any other
+backend when a transport is unavailable.
 """
 from __future__ import absolute_import
 
@@ -107,7 +107,6 @@ def check_asset_order(spec):
 _TRANSPORT_CAPABILITY = {
     'own_window': compatibility.CAP_OWN_WINDOW,
     'hangar_plugin': compatibility.CAP_HANGAR_PLUGIN,
-    'results_plugin': compatibility.CAP_RESULTS_PLUGIN,
 }
 
 

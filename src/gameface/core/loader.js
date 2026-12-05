@@ -13,12 +13,12 @@
 (function (root, factory) {
     'use strict';
     if (typeof module === 'object' && module && module.exports) {
-        module.exports = factory();
+        module.exports = factory(require('./keymap.js'));
     } else {
         root.DGI = root.DGI || {};
-        root.DGI.loader = factory();
+        root.DGI.loader = factory(root.DGI.keymap);
     }
-}(typeof self !== 'undefined' ? self : this, function () {
+}(typeof self !== 'undefined' ? self : this, function (keymapLib) {
     'use strict';
 
     var REQUIRED_HOST = ['loadStyle', 'loadScript'];
@@ -45,10 +45,10 @@
     }
 
     function hasDuplicates(list) {
-        var seen = {}, i;
+        var seen = keymapLib.createKeyMap(), i;
         for (i = 0; i < list.length; i++) {
-            if (seen.hasOwnProperty(list[i])) { return true; }
-            seen[list[i]] = true;
+            if (seen.has(list[i])) { return true; }
+            seen.set(list[i], true);
         }
         return false;
     }
@@ -62,13 +62,13 @@
         if (missing.length) {
             throw DgiError('missing_capability', 'host lacks: ' + missing.join(', '));
         }
-        var entries = {};      // name -> entry (live or terminal, until disposed)
-        var urlOwner = {};     // url -> component name
+        var entries = keymapLib.createKeyMap();      // name -> entry (live or terminal, until disposed)
+        var urlOwner = keymapLib.createKeyMap();     // url -> component name
 
         function releaseUrls(entry) {
             var i;
             for (i = 0; i < entry.urls.length; i++) {
-                if (urlOwner[entry.urls[i]] === entry.name) { delete urlOwner[entry.urls[i]]; }
+                if (urlOwner.get(entry.urls[i]) === entry.name) { urlOwner.remove(entry.urls[i]); }
             }
             entry.urls = [];
         }
@@ -109,7 +109,7 @@
             if (!isArrayOfStrings(styles) || !isArrayOfStrings(scripts) || hasDuplicates(styles.concat(scripts))) {
                 return { status: 'rejected', error: DgiError('bad_spec', 'assets must be unique non-empty strings') };
             }
-            var existing = entries[name];
+            var existing = entries.get(name);
             if (existing && existing.status !== 'disposed' && existing.status !== 'cancelled' && existing.status !== 'failed') {
                 return { status: 'duplicate' };
             }
@@ -118,16 +118,16 @@
             for (i = 0; i < styles.length; i++) { queue.push({ kind: 'style', url: styles[i] }); }
             for (i = 0; i < scripts.length; i++) { queue.push({ kind: 'script', url: scripts[i] }); }
             for (i = 0; i < queue.length; i++) {
-                if (urlOwner.hasOwnProperty(queue[i].url)) {
-                    return { status: 'rejected', error: DgiError('url_owned', queue[i].url + ' is owned by ' + urlOwner[queue[i].url]) };
+                if (urlOwner.has(queue[i].url)) {
+                    return { status: 'rejected', error: DgiError('url_owned', queue[i].url + ' is owned by ' + urlOwner.get(queue[i].url)) };
                 }
             }
             var entry = {
                 name: name, status: 'loading', finished: false, cancelled: false, error: null,
                 handles: [], urls: [], loaded: [], pending: null, onDone: onDone || null
             };
-            entries[name] = entry;
-            for (i = 0; i < queue.length; i++) { urlOwner[queue[i].url] = name; entry.urls.push(queue[i].url); }
+            entries.set(name, entry);
+            for (i = 0; i < queue.length; i++) { urlOwner.set(queue[i].url, name); entry.urls.push(queue[i].url); }
 
             function next(index) {
                 if (entry.cancelled || entry.finished) { return; }
@@ -178,7 +178,7 @@
 
         /** cancel(name): stop an in-flight load; nodes created so far are removed. Idempotent. */
         function cancel(name) {
-            var entry = entries[name];
+            var entry = entries.get(name);
             if (!entry || entry.status === 'cancelled' || entry.status === 'disposed') { return false; }
             if (entry.status === 'loaded' || entry.status === 'failed') { return false; }
             abort(entry);
@@ -188,7 +188,7 @@
 
         /** dispose(name): cancel if needed, remove every node, release URL ownership. Idempotent. */
         function dispose(name) {
-            var entry = entries[name], errors;
+            var entry = entries.get(name), errors;
             if (!entry || entry.status === 'disposed') { return { disposed: true, errors: [] }; }
             if (entry.status === 'loading') { abort(entry); }
             entry.finished = true;
@@ -200,8 +200,8 @@
         }
 
         function disposeAll() {
-            var out = {}, k;
-            for (k in entries) { if (entries.hasOwnProperty(k)) { out[k] = dispose(k); } }
+            var out = {}, names = entries.keys(), i;
+            for (i = 0; i < names.length; i++) { keymapLib.setOwn(out, names[i], dispose(names[i])); }
             return out;
         }
 
@@ -210,9 +210,9 @@
             cancel: cancel,
             dispose: dispose,
             disposeAll: disposeAll,
-            status: function (name) { return entries[name] ? entries[name].status : undefined; },
-            ownerOf: function (url) { return urlOwner.hasOwnProperty(url) ? urlOwner[url] : undefined; },
-            nodeCount: function (name) { return entries[name] ? entries[name].handles.length : 0; }
+            status: function (name) { var e = entries.get(name); return e ? e.status : undefined; },
+            ownerOf: function (url) { return urlOwner.get(url); },
+            nodeCount: function (name) { var e = entries.get(name); return e ? e.handles.length : 0; }
         };
     }
 

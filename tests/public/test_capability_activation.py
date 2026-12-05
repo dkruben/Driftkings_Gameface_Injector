@@ -13,8 +13,7 @@ from driftkings_gameface import registry as registry_module  # noqa: E402
 
 OWN_WINDOW_APIS = (compatibility.API_WULF_VIEW, compatibility.API_WULF_WINDOW, compatibility.API_RESOURCE_TREE)
 HANGAR_APIS = (compatibility.API_USER_MISSION_PLUGINS, compatibility.API_WULF_VIEW, compatibility.API_RESOURCE_TREE)
-RESULTS_APIS = (compatibility.API_RESULTS_PLUGIN_PATHS, compatibility.API_WULF_VIEW)
-ALL_APIS = tuple(set(OWN_WINDOW_APIS + HANGAR_APIS + RESULTS_APIS))
+ALL_APIS = tuple(set(OWN_WINDOW_APIS + HANGAR_APIS))
 
 
 class RecordingBackend(injector.Backend):
@@ -60,13 +59,13 @@ class CapabilityLayerTests(unittest.TestCase):
         self.assertEqual(decisions, {compatibility.ENABLED})
 
     def test_missing_native_api_disables_only_the_dependent_capability(self):
-        client = ClientInfo('NA', 'v.2.4.2.0 #1010', set(ALL_APIS) - {compatibility.API_RESULTS_PLUGIN_PATHS})
+        client = ClientInfo('NA', 'v.2.4.2.0 #1010', set(ALL_APIS) - {compatibility.API_USER_MISSION_PLUGINS})
         layer = self.layer()
-        self.assertFalse(layer.evaluate(compatibility.CAP_RESULTS_PLUGIN, client).enabled)
-        self.assertEqual(layer.evaluate(compatibility.CAP_RESULTS_PLUGIN, client).reasons,
-                         (compatibility.REASON_API_MISSING + ':' + compatibility.API_RESULTS_PLUGIN_PATHS,))
+        self.assertFalse(layer.evaluate(compatibility.CAP_HANGAR_PLUGIN, client).enabled)
+        self.assertEqual(layer.evaluate(compatibility.CAP_HANGAR_PLUGIN, client).reasons,
+                         (compatibility.REASON_API_MISSING + ':' + compatibility.API_USER_MISSION_PLUGINS,))
         self.assertTrue(layer.evaluate(compatibility.CAP_OWN_WINDOW, client).enabled)
-        self.assertTrue(layer.evaluate(compatibility.CAP_HANGAR_PLUGIN, client).enabled)
+        self.assertTrue(layer.evaluate(compatibility.CAP_JS_BRIDGE, client).enabled)
 
     def test_each_missing_required_api_is_reported(self):
         client = ClientInfo('EU', '2.4.1', ())
@@ -83,23 +82,22 @@ class CapabilityLayerTests(unittest.TestCase):
         decision = self.layer().evaluate('not_a_capability', ClientInfo('EU', '2.4.1', ALL_APIS))
         self.assertEqual(decision.reasons, (compatibility.REASON_UNKNOWN_CAPABILITY,))
 
-    def test_deprecated_arguments_do_not_gate_activation(self):
-        client = ClientInfo('NA', 'v.2.4.2.0 #1010', HANGAR_APIS)
-        strict = compatibility.CompatibilityLayer(allow_unvalidated=False).evaluate(compatibility.CAP_HANGAR_PLUGIN, client)
-        legacy = compatibility.CompatibilityLayer(allow_unvalidated=True, rules=(object(),)).evaluate(compatibility.CAP_HANGAR_PLUGIN, client)
-        self.assertTrue(strict.enabled)
-        self.assertEqual(strict.status, legacy.status)
-
-    def test_deprecated_module_names_are_not_activation_inputs(self):
-        self.assertEqual(compatibility.DEFAULT_RULES, ())
-        self.assertEqual(compatibility.SUPPORTED_REALMS, ())
-        self.assertEqual(compatibility.UNSUPPORTED_REALMS, ())
+    def test_the_legacy_gate_arguments_and_names_were_removed(self):
+        for kwargs in ({'allow_unvalidated': True}, {'rules': ()}):
+            with self.assertRaises(TypeError):
+                compatibility.CompatibilityLayer(**kwargs)
+            with self.assertRaises(TypeError):
+                Framework(ClientInfo('XX', None, ()), **kwargs)
+        for removed in ('DEFAULT_RULES', 'SUPPORTED_REALMS', 'UNSUPPORTED_REALMS', 'CapabilityRule', 'CAP_RESULTS_PLUGIN'):
+            self.assertFalse(hasattr(compatibility, removed), removed)
+        self.assertNotIn('results', registry_module.CONTEXTS)
+        self.assertNotIn('results_plugin', registry_module.TRANSPORTS)
 
 
 class FrameworkActivationTests(unittest.TestCase):
-    def framework(self, apis, backend, allow_unvalidated=False):
+    def framework(self, apis, backend):
         client = ClientInfo('XX', 'build 9.9.9', apis)
-        fw = Framework(client, allow_unvalidated=allow_unvalidated, backends={'own_window': backend})
+        fw = Framework(client, backends={'own_window': backend})
         fw.register_view('Panel', 'owner.a', 'hangar', 'mods/dgi/panel')
         return fw
 
@@ -167,10 +165,24 @@ class FrameworkActivationTests(unittest.TestCase):
         self.assertEqual(fw.remove_view('Panel', 'owner.a').status, injector.INACTIVE)
         self.assertEqual(fw.get_status('Other'), 'ACTIVE')
 
-    def test_deprecated_allow_unvalidated_is_accepted_and_has_no_effect(self):
-        backend = RecordingBackend('own_window')
-        fw = self.framework(OWN_WINDOW_APIS, backend, allow_unvalidated=True)
-        self.assertEqual(fw.activate('Panel', 'hangar').status, injector.ACTIVE)
+    def test_failed_removal_keeps_the_view_and_the_bridge_so_it_can_be_retried(self):
+        state = {'fail': True}
+
+        def dispose():
+            if state['fail']:
+                raise RuntimeError('native cleanup failed')
+        backend = RecordingBackend('own_window', disposer=dispose)
+        fw = self.framework(OWN_WINDOW_APIS, backend)
+        fw.activate('Panel', 'hangar')
+        channel = fw.bridge_for('Panel')
+        self.assertEqual(fw.remove_view('Panel', 'owner.a').status, injector.FAILED)
+        self.assertIn('Panel', fw.registry)
+        self.assertIs(fw.bridge_for('Panel'), channel)
+        self.assertNotEqual(channel.state, bridge_module.CLOSED)
+        state['fail'] = False
+        self.assertEqual(fw.remove_view('Panel', 'owner.a').status, injector.INACTIVE)
+        self.assertNotIn('Panel', fw.registry)
+        self.assertEqual(channel.state, bridge_module.CLOSED)
 
 
 class PartialRollbackTests(unittest.TestCase):

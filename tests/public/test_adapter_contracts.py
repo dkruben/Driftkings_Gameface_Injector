@@ -32,13 +32,14 @@ class AdapterContracts(unittest.TestCase):
                 names = [name for name in dir(compatibility) if name.startswith('API_') and getattr(compatibility, name) == api]
                 self.assertTrue(set(names) & probed, '%s requires %s but natives.probe_apis never probes it' % (capability, api))
 
-    def test_the_results_capability_stays_unprobed_and_therefore_disabled(self):
-        self.assertNotIn('API_RESULTS_PLUGIN_PATHS', read('adapters', 'natives.py'))
+    def test_the_unimplemented_results_transport_was_removed(self):
+        self.assertNotIn('results_plugin', read('registry.py') + read('compatibility.py') + read('injector.py'))
+        self.assertFalse(hasattr(compatibility, 'CAP_RESULTS_PLUGIN'))
+        self.assertFalse(hasattr(compatibility, 'API_RESULTS_PLUGIN_PATHS'))
 
     def test_no_realm_version_or_build_gate_exists_in_the_sources(self):
-        self.assertEqual(compatibility.SUPPORTED_REALMS, ())
-        self.assertEqual(compatibility.UNSUPPORTED_REALMS, ())
-        self.assertEqual(compatibility.DEFAULT_RULES, ())
+        for removed in ('SUPPORTED_REALMS', 'UNSUPPORTED_REALMS', 'DEFAULT_RULES', 'CapabilityRule'):
+            self.assertFalse(hasattr(compatibility, removed), removed)
         for folder, _dirs, names in os.walk(PYTHON_SRC):
             for name in names:
                 if name.endswith('.py') and name != 'compatibility.py':
@@ -47,7 +48,7 @@ class AdapterContracts(unittest.TestCase):
 
     def test_every_adapter_source_is_present_and_project_owned(self):
         adapters = sorted(name for name in os.listdir(os.path.join(PYTHON_SRC, 'adapters')) if name.endswith('.py'))
-        self.assertEqual(len(adapters), 12, adapters)
+        self.assertEqual(adapters, ['__init__.py', 'battle_window.py', 'hangar_plugin.py', 'hangar_requests.py', 'instance.py', 'native_resources.py', 'natives.py', 'wulf_model.py'])
         for name in adapters:
             text = read('adapters', name)
             self.assertNotIn('Wargaming.net', text, name)
