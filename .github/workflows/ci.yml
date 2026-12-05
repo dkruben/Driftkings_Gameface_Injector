@@ -1,0 +1,73 @@
+# DGI continuous integration: validation only. No release, deployment, publication, secrets or self-hosted runner.
+#
+# Python 2.7.18 is provisioned by building the official source tarball from python.org on the runner:
+# actions/setup-python no longer provides 2.7 and Ubuntu 24.04 has no python2 package. The tarball must match a
+# pinned SHA-256 (the value published for Python-2.7.18.tgz by Debian/Ubuntu source packages and other build
+# recipes; python.org itself publishes only an MD5, which is checked as a second, independent value). A mismatch
+# fails the job: nothing unverified is built or run. Remote execution of this workflow has NOT been observed yet.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '20'
+
+      - name: Provision Python 2.7.18 (verified source build)
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=2.7.18
+          sha256=da3080e3b488f648a3d7a4560ddee895284c3380b11d6de75edb986526b9a814
+          md5=38c84292658ed4456157195f1c9bcbe1
+          work="$RUNNER_TEMP/py27-src"
+          mkdir -p "$work"
+          cd "$work"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --output "Python-$version.tgz" "https://www.python.org/ftp/python/$version/Python-$version.tgz"
+          echo "$sha256  Python-$version.tgz" | sha256sum --check --strict
+          echo "$md5  Python-$version.tgz" | md5sum --check --strict
+          tar -xzf "Python-$version.tgz"
+          cd "Python-$version"
+          ./configure --prefix="$RUNNER_TEMP/py27" > /dev/null
+          make -j2 > /dev/null
+          make install > /dev/null
+          "$RUNNER_TEMP/py27/bin/python" -c "import sys; assert sys.version_info[:3] == (2, 7, 18), sys.version"
+          echo "DGI_PY2=$RUNNER_TEMP/py27/bin/python" >> "$GITHUB_ENV"
+
+      - name: Strict test runner (Python 3, Python 2.7, Node, framework and example build verification)
+        run: python -B tests/run_tests.py
+
+      - name: Build the standalone framework package
+        run: python -B build_tools/build.py --out build/framework
+
+      - name: Verify the framework package manifest
+        run: python -B build_tools/package_manifest.py build/framework
+
+      - name: Build and verify the example packages
+        run: python -B build_tools/build_examples.py --out build/examples
